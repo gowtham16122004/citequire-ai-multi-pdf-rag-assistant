@@ -7,7 +7,9 @@ import {
   PanelLeftClose,
   FolderOpen,
   AlertTriangle,
-  RotateCcw
+  RotateCcw,
+  CheckCircle2,
+  Info
 } from 'lucide-react';
 import { CiteQuireIcon } from './CiteQuireIcon';
 import { FileUpload } from './FileUpload';
@@ -23,6 +25,7 @@ export const Sidebar = ({
   onWipeAll 
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedDocs, setSelectedDocs] = useState({});
 
   const formatFileSize = (bytes) => {
     if (!bytes) return '0 B';
@@ -39,19 +42,26 @@ export const Sidebar = ({
   const hasDocuments = documents.length > 0;
   const hasKeys = systemStatus?.has_google_key && systemStatus?.has_groq_key;
 
+  const toggleSelect = (filename) => {
+    setSelectedDocs((prev) => ({
+      ...prev,
+      [filename]: !prev[filename],
+    }));
+  };
+
   return (
     <>
       {/* Mobile backdrop */}
       {isOpen && <div className="mobile-overlay" onClick={onClose} />}
 
       <aside className={`sidebar ${isOpen ? 'open' : ''} ${isCollapsed ? 'collapsed' : ''}`}>
-        {/* Sidebar Header */}
+        {/* Sidebar Header: Wordmark + Collapse Button */}
         <div className="sidebar-header">
           <div className="brand-wrapper">
-            <CiteQuireIcon size={22} />
+            <CiteQuireIcon size={20} />
             <div className="brand-info">
               <span className="brand-name">CiteQuire</span>
-              <span className="brand-badge">PDF RAG</span>
+              <span className="brand-badge">AI RAG</span>
             </div>
           </div>
 
@@ -88,8 +98,10 @@ export const Sidebar = ({
           {/* Documents Section */}
           <div className="sidebar-section">
             <div className="section-header">
-              <span className="section-title">Documents</span>
-              <span className="section-count">{documents.length}</span>
+              <div className="section-header-left">
+                <span className="section-title">Knowledge Base</span>
+                <span className="section-count">{documents.length}</span>
+              </div>
             </div>
 
             {hasDocuments && (
@@ -97,7 +109,7 @@ export const Sidebar = ({
                 <Search size={13} className="search-icon" />
                 <input
                   type="text"
-                  placeholder="Filter documents..."
+                  placeholder="Filter documents…"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   aria-label="Filter documents"
@@ -118,47 +130,66 @@ export const Sidebar = ({
             {/* Active Documents List */}
             <div className="document-list">
               {filteredDocs.length > 0 ? (
-                filteredDocs.map((doc) => (
-                  <div key={doc.filename} className="doc-item">
-                    <div className="doc-item-main">
-                      <div className="doc-status-dot" title="Indexed in vector store" />
-                      <div className="doc-item-details">
-                        <span className="doc-item-name" title={doc.filename}>
-                          {doc.filename}
-                        </span>
-                        <div className="doc-item-meta">
-                          <span>{doc.pages} pg</span>
-                          <span>&bull;</span>
-                          <span>{doc.chunks} chk</span>
-                          <span>&bull;</span>
-                          <span>{formatFileSize(doc.size_bytes)}</span>
+                filteredDocs.map((doc) => {
+                  const isChecked = !!selectedDocs[doc.filename];
+                  return (
+                    <div key={doc.filename} className="doc-item">
+                      <div className="doc-item-main">
+                        <label className="doc-checkbox-label" title="Select for research focus">
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={() => toggleSelect(doc.filename)}
+                            className="doc-checkbox"
+                          />
+                        </label>
+                        <FileText size={14} className="doc-icon" />
+                        <div className="doc-item-details">
+                          <span 
+                            className="doc-item-name" 
+                            title={`${doc.filename} — ${doc.chunks} chunks indexed in FAISS vector store`}
+                          >
+                            {doc.filename}
+                          </span>
+                          <div className="doc-item-meta">
+                            <span>{doc.pages} pg</span>
+                            <span>•</span>
+                            <span>{formatFileSize(doc.size_bytes)}</span>
+                            <span 
+                              className="doc-chunks-tooltip" 
+                              title={`${doc.chunks} vector chunks indexed`}
+                            >
+                              • {doc.chunks} chk
+                            </span>
+                          </div>
                         </div>
                       </div>
+                      <button
+                        type="button"
+                        className="doc-delete-btn"
+                        onClick={() => onDeleteDocument(doc.filename)}
+                        title={`Remove '${doc.filename}'`}
+                        aria-label={`Remove '${doc.filename}'`}
+                      >
+                        <Trash2 size={13} />
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      className="doc-delete-btn"
-                      onClick={() => onDeleteDocument(doc.filename)}
-                      title={`Remove '${doc.filename}'`}
-                      aria-label={`Remove '${doc.filename}'`}
-                    >
-                      <Trash2 size={13} />
-                    </button>
-                  </div>
-                ))
+                  );
+                })
               ) : hasDocuments && searchQuery ? (
                 <div className="empty-subtext">No documents match filter</div>
               ) : (
                 <div className="sidebar-empty-state">
                   <FolderOpen size={20} className="empty-icon" />
                   <span>No PDFs uploaded yet</span>
+                  <span className="empty-hint">Drop files above to index</span>
                 </div>
               )}
             </div>
           </div>
         </div>
 
-        {/* Sidebar Footer: Consolidated Status & Knowledge Control */}
+        {/* Sidebar Footer: Subtle Knowledge Control */}
         <div className="sidebar-footer">
           {!hasKeys ? (
             <div className="sidebar-warning-banner">
@@ -169,7 +200,7 @@ export const Sidebar = ({
             <div className="sidebar-status-line">
               <span className="status-dot online"></span>
               <span className="status-text">
-                {documents.length} doc{documents.length === 1 ? '' : 's'} &bull; {systemStatus?.total_chunks || 0} chunks indexed
+                {documents.length} document{documents.length === 1 ? '' : 's'} indexed
               </span>
             </div>
           )}
@@ -190,3 +221,5 @@ export const Sidebar = ({
     </>
   );
 };
+
+export default Sidebar;

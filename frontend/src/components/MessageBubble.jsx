@@ -23,16 +23,16 @@ function CitationChip({ index, citation, activeCitation, onHover, onLeave, onCli
       title={`View source: ${citation.source} · Page ${citation.page}`}
       aria-label={`Citation ${index}: ${citation.source}, page ${citation.page}`}
     >
-      {index}
+      [{index}]
     </button>
   );
 }
 
-// ─── Source Row in Sources Drawer ──────────────────────────────────────────
+// ─── Source Row in Sources Drawer / Popover ────────────────────────────────
 function SourceRow({ citation, index, activeCitation, onHover, onLeave, onOpen }) {
   const isActive = activeCitation === index;
   const filename = citation.source || 'Unknown document';
-  const shortname = filename.length > 32 ? filename.slice(0, 29) + '…' : filename;
+  const shortname = filename.length > 36 ? filename.slice(0, 33) + '…' : filename;
 
   return (
     <button
@@ -43,20 +43,18 @@ function SourceRow({ citation, index, activeCitation, onHover, onLeave, onOpen }
       onFocus={() => onHover(index)}
       onBlur={onLeave}
       onClick={() => onOpen(index)}
-      title={`View excerpt from ${filename}`}
+      title={`View excerpt from ${filename} on page ${citation.page}`}
       aria-label={`Source ${index}: ${filename}, page ${citation.page}`}
     >
-      <span className="source-row__num">{index}</span>
-      <span className="source-row__icon">
-        <FileText size={12} />
-      </span>
+      <span className="source-row__num">[{index}]</span>
+      <FileText size={13} className="source-row__icon" />
       <span className="source-row__name">{shortname}</span>
-      <span className="source-row__page">p.{citation.page}</span>
+      <span className="source-row__page">Page {citation.page}</span>
     </button>
   );
 }
 
-// ─── Excerpt Modal ─────────────────────────────────────────────────────────
+// ─── Collapsible Source Excerpt Panel / Modal ──────────────────────────────
 function ExcerptModal({ citation, index, onClose }) {
   const overlayRef = useRef(null);
   const handleOverlayClick = (e) => {
@@ -69,13 +67,15 @@ function ExcerptModal({ citation, index, onClose }) {
       onClick={handleOverlayClick}
       role="dialog"
       aria-modal="true"
-      aria-label={`Source excerpt: ${citation.source}`}
+      aria-label={`Source citation [${index}]: ${citation.source}`}
     >
       <div className="snippet-modal">
         <div className="snippet-modal-header">
           <div className="snippet-title-group">
             <BookOpen size={15} className="snippet-header-icon" />
-            <span className="snippet-title">{citation.source}</span>
+            <span className="snippet-title" title={citation.source}>
+              {citation.source}
+            </span>
             <span className="snippet-page-tag">Page {citation.page}</span>
           </div>
           <button
@@ -90,12 +90,12 @@ function ExcerptModal({ citation, index, onClose }) {
         </div>
 
         <div className="snippet-label-row">
-          <Quote size={11} />
-          <span>Verified PDF excerpt</span>
+          <Quote size={12} />
+          <span>Verified Source Context & Excerpt</span>
         </div>
 
         <div className="snippet-body">
-          {citation.snippet || 'No excerpt available.'}
+          {citation.snippet || 'No excerpt text provided for this chunk.'}
         </div>
 
         <div className="snippet-modal-footer">
@@ -108,7 +108,7 @@ function ExcerptModal({ citation, index, onClose }) {
   );
 }
 
-// ─── Main MessageBubble ────────────────────────────────────────────────────
+// ─── Main MessageBubble Component ──────────────────────────────────────────
 export const MessageBubble = ({ message, index, onFeedback }) => {
   const [copied, setCopied] = useState(false);
   const [sourcesExpanded, setSourcesExpanded] = useState(false);
@@ -152,10 +152,9 @@ export const MessageBubble = ({ message, index, onFeedback }) => {
                 dangerouslySetInnerHTML={{ __html: renderedHtml }}
               />
 
-              {/* Sources section — CitedAnswer style collapsible */}
+              {/* Source citations panel - Perplexity-style compact references */}
               {hasSources && (
                 <div className="cited-sources-section">
-                  {/* Collapsed header / toggle row */}
                   <button
                     type="button"
                     className="cited-sources-toggle"
@@ -165,15 +164,14 @@ export const MessageBubble = ({ message, index, onFeedback }) => {
                   >
                     <span className="cited-sources-toggle__label">
                       <FileText size={12} className="cited-sources-toggle__icon" />
-                      {sources.length} source{sources.length !== 1 ? 's' : ''}
+                      <span>{sources.length} source{sources.length !== 1 ? 's' : ''} cited</span>
                     </span>
 
-                    {/* Collapsed: show first 3 chip previews */}
                     {!sourcesExpanded && (
                       <span className="cited-sources-preview" aria-hidden="true">
                         {sources.slice(0, 3).map((cit, i) => (
                           <span key={i} className="source-preview-pill">
-                            {i + 1} · p.{cit.page}
+                            [{i + 1}] p.{cit.page}
                           </span>
                         ))}
                         {sources.length > 3 && (
@@ -189,7 +187,7 @@ export const MessageBubble = ({ message, index, onFeedback }) => {
                     </span>
                   </button>
 
-                  {/* Expanded sources list */}
+                  {/* Expanded Sources List */}
                   {sourcesExpanded && (
                     <div
                       id={`sources-panel-${index}`}
@@ -211,7 +209,7 @@ export const MessageBubble = ({ message, index, onFeedback }) => {
                 </div>
               )}
 
-              {/* Action bar */}
+              {/* Message action bar: feedback + copy */}
               <div className="msg-actions-bar">
                 <div className="feedback-cluster">
                   <button
@@ -259,7 +257,7 @@ export const MessageBubble = ({ message, index, onFeedback }) => {
         </div>
       </div>
 
-      {/* Excerpt modal portal */}
+      {/* Excerpt modal popover */}
       {openExcerptIndex !== null && sources[openExcerptIndex - 1] && (
         <ExcerptModal
           citation={sources[openExcerptIndex - 1]}
@@ -270,3 +268,5 @@ export const MessageBubble = ({ message, index, onFeedback }) => {
     </>
   );
 };
+
+export default MessageBubble;

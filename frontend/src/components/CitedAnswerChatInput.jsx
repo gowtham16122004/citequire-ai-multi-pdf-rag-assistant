@@ -1,14 +1,15 @@
-﻿import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { 
   ArrowUp, 
   Sparkles, 
-  UploadCloud, 
+  Upload, 
   FileText, 
   GraduationCap, 
   GitCompare, 
   Paperclip, 
   ArrowRight,
-  Layers
+  Layers,
+  HelpCircle
 } from 'lucide-react';
 import { CiteQuireIcon } from './CiteQuireIcon';
 import { MessageBubble } from './MessageBubble';
@@ -22,10 +23,10 @@ function cleanDocTitle(filename) {
     .trim();
 }
 
-// ─── Reading Sources Indicator (Indeterminate, No Fake Numbers) ─────────────
+// ─── Reading Sources Indicator (Clean Minimalist State) ─────────────────────
 function ReadingSourcesIndicator() {
   return (
-    <div className="reading-indicator" role="status" aria-live="polite" aria-label="CiteQuire is reading your documents">
+    <div className="reading-indicator" role="status" aria-live="polite" aria-label="CiteQuire is searching knowledge base">
       <div className="reading-indicator__avatar">
         <CiteQuireIcon size={14} />
       </div>
@@ -34,7 +35,7 @@ function ReadingSourcesIndicator() {
           <span className="reading-indicator__dot" aria-hidden="true" />
           <span className="reading-indicator__dot" aria-hidden="true" />
           <span className="reading-indicator__dot" aria-hidden="true" />
-          <span className="reading-indicator__text">Reading sources</span>
+          <span className="reading-indicator__text">Searching sources & generating answer</span>
         </div>
         <div className="reading-indicator__bars" aria-hidden="true">
           <div className="reading-bar reading-bar--a" />
@@ -46,7 +47,7 @@ function ReadingSourcesIndicator() {
   );
 }
 
-// ─── Premium AI Chat Composer Form ─────────────────────────────────────────
+// ─── Claude/Linear-Inspired Chat Composer ──────────────────────────────────
 function ComposerForm({
   input,
   setInput,
@@ -78,7 +79,7 @@ function ComposerForm({
   useEffect(() => {
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
-      textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, isWelcomeScreen ? 180 : 140)}px`;
+      textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, isWelcomeScreen ? 160 : 130)}px`;
     }
   }, [input, isWelcomeScreen]);
 
@@ -96,7 +97,7 @@ function ComposerForm({
       }}
       noValidate
     >
-      {/* Top Area: Multiline Text Input */}
+      {/* Top Area: Auto-Resizing Multiline Text Input */}
       <div className="composer-input-area">
         <textarea
           ref={textareaRef}
@@ -116,13 +117,26 @@ function ComposerForm({
         />
       </div>
 
-      {/* Bottom Toolbar: Context Indicator, Upload/Attach, Send Button */}
+      {/* Bottom Toolbar: Source selection, attachment, send button */}
       <div className="composer-bottom-toolbar">
         <div className="composer-toolbar-left">
+          {onOpenUpload && (
+            <button
+              type="button"
+              className="composer-toolbar-btn"
+              onClick={onOpenUpload}
+              title="Add documents or view index"
+              aria-label="Add documents"
+            >
+              <Paperclip size={14} />
+              <span className="composer-toolbar-btn-text">Attach</span>
+            </button>
+          )}
+
           {hasDocuments ? (
-            <div className="composer-doc-status" title={`${docCount} document(s) indexed in knowledge base`}>
+            <div className="composer-doc-status" title={`${docCount} document(s) active in knowledge base`}>
               <span className="doc-status-dot ready"></span>
-              <span className="doc-status-text">{docCount} {docCount === 1 ? 'document' : 'documents'} ready</span>
+              <span className="doc-status-text">{docCount} {docCount === 1 ? 'document' : 'documents'}</span>
             </div>
           ) : (
             <button
@@ -130,28 +144,17 @@ function ComposerForm({
               className="composer-doc-status action-needed"
               onClick={onOpenUpload}
               title="Upload PDFs in sidebar"
+              aria-label="Upload PDFs in sidebar"
             >
-              <UploadCloud size={13} />
-              <span className="doc-status-text">Upload PDF in sidebar</span>
-            </button>
-          )}
-
-          {onOpenUpload && (
-            <button
-              type="button"
-              className="composer-toolbar-btn"
-              onClick={onOpenUpload}
-              title="Add or manage PDF documents"
-              aria-label="Add or manage PDF documents"
-            >
-              <Paperclip size={14} />
+              <Upload size={12} />
+              <span className="doc-status-text">No PDFs uploaded</span>
             </button>
           )}
         </div>
 
         <div className="composer-toolbar-right">
           <span className="composer-hint-key desktop-only">
-            {canSend ? 'Press Enter ↵' : ''}
+            {canSend ? 'Return ↵' : ''}
           </span>
           <button
             type="submit"
@@ -160,7 +163,7 @@ function ComposerForm({
             title={canSend ? 'Send query (Enter)' : 'Type a question first'}
             aria-label="Send query"
           >
-            <ArrowUp size={16} strokeWidth={2.4} />
+            <ArrowUp size={15} strokeWidth={2.4} />
           </button>
         </div>
       </div>
@@ -189,24 +192,20 @@ export const CitedAnswerChatInput = ({
   const primaryDocName = indexedFiles[0] || (documents[0]?.filename ?? null);
   const primaryDocTitle = cleanDocTitle(primaryDocName);
 
-  // Generate contextual quick inquiries based on real uploaded documents
-  const contextualPrompts = useMemo(() => {
-    if (!hasDocuments) return [];
-    const list = [];
-    if (primaryDocTitle && primaryDocTitle !== 'the document') {
-      list.push(`Summarize ${primaryDocTitle}`);
-      list.push(`What are the key takeaways from ${primaryDocTitle}?`);
-      list.push(`Explain the core topics and methodologies in ${primaryDocTitle}`);
-    } else {
-      list.push('Summarize the primary takeaways across all documents');
-      list.push('What are the core arguments and conclusions cited?');
-      list.push('Explain any specific laws, formulas, or theorems cited');
-    }
+  // Suggested questions in clean, minimal grid (Section 9)
+  const suggestedQuestions = useMemo(() => {
+    const list = [
+      'What are the key concepts in my documents?',
+      'Summarize the main findings.',
+      'Explain the most important topics.',
+      'Generate study notes.',
+      'What conclusions can be drawn?',
+    ];
     if (docCount >= 2) {
-      list.push('Compare the main conclusions between these documents');
+      list.push('Compare the uploaded documents.');
     }
-    return list.slice(0, 4);
-  }, [hasDocuments, primaryDocTitle, docCount]);
+    return list;
+  }, [docCount]);
 
   const handleSubmit = useCallback(() => {
     const trimmed = input.trim();
@@ -215,41 +214,12 @@ export const CitedAnswerChatInput = ({
     setInput('');
   }, [input, isLoading, hasDocuments, onSendMessage]);
 
-  const handleCardAction = useCallback((actionType) => {
-    if (!hasDocuments) {
-      if (onOpenUpload) onOpenUpload();
-      return;
-    }
-
-    if (actionType === 'summarize') {
-      if (primaryDocTitle && primaryDocTitle !== 'the document') {
-        onSendMessage(`Summarize the key findings, conclusions, and core arguments from ${primaryDocTitle}.`);
-      } else {
-        onSendMessage('Summarize the key findings, conclusions, and core arguments across the uploaded documents.');
-      }
-    } else if (actionType === 'understand') {
-      if (primaryDocTitle && primaryDocTitle !== 'the document') {
-        onSendMessage(`Break down the most complex concepts and methodologies in ${primaryDocTitle} into clear explanations.`);
-      } else {
-        onSendMessage('Break down the complex topics, concepts, and methodologies in these documents into clear explanations.');
-      }
-    } else if (actionType === 'compare') {
-      if (docCount >= 2) {
-        onSendMessage('Compare the core themes, methodologies, and contrasting findings across the uploaded documents.');
-      } else if (docCount === 1) {
-        onSendMessage(`Analyze any contrasting viewpoints, internal comparisons, or distinct sections highlighted within ${primaryDocTitle}.`);
-      } else {
-        onSendMessage('Compare the similarities, differences, and conflicting information across the documents.');
-      }
-    }
-  }, [hasDocuments, primaryDocTitle, docCount, onSendMessage, onOpenUpload]);
-
-  const handlePromptChip = useCallback((promptText) => {
+  const handleSuggestionClick = useCallback((suggestion) => {
     if (!hasDocuments || isLoading) {
       if (onOpenUpload) onOpenUpload();
       return;
     }
-    onSendMessage(promptText);
+    onSendMessage(suggestion);
   }, [hasDocuments, isLoading, onSendMessage, onOpenUpload]);
 
   useEffect(() => {
@@ -260,49 +230,20 @@ export const CitedAnswerChatInput = ({
 
   return (
     <div className="cited-chat-interface">
-      {/* Messages / Hero Scroll Area */}
+      {/* Scrollable conversation area */}
       <div className="messages-container">
         {!hasMessages ? (
-          <div className="hero-workspace">
-            {/* Eyebrow Label */}
-            <div className="hero-eyebrow">
-              <Sparkles size={13} className="hero-eyebrow-icon" />
-              <span>YOUR AI RESEARCH WORKSPACE</span>
+          <div className="workspace-homepage">
+            {/* Minimal Welcome Header (Section 7) */}
+            <div className="homepage-hero">
+              <h1 className="homepage-title">What would you like to explore?</h1>
+              <p className="homepage-subtitle">
+                Ask questions, discover insights, and explore your documents with source-backed answers.
+              </p>
             </div>
 
-            {/* Main Heading */}
-            <h1 className="hero-title">
-              Turn documents into understanding.
-            </h1>
-
-            {/* Description */}
-            <p className="hero-description">
-              Ask questions, uncover insights, and explore your documents with answers backed by precise source citations.
-            </p>
-
-            {/* Context-Aware Document Status Indicator */}
-            {hasDocuments ? (
-              <div className="hero-status-pill">
-                <span className="status-indicator-dot"></span>
-                <span className="hero-status-text">
-                  {docCount} {docCount === 1 ? 'document' : 'documents'} ready
-                  {totalChunks > 0 ? ` · ${totalChunks} chunks indexed` : ''}
-                </span>
-                {primaryDocTitle && primaryDocTitle !== 'the document' && (
-                  <span className="hero-doc-tag" title={primaryDocName}>
-                    {primaryDocTitle}
-                  </span>
-                )}
-              </div>
-            ) : (
-              <div className="hero-status-pill hero-status-pill--awaiting" onClick={onOpenUpload}>
-                <UploadCloud size={12} />
-                <span className="hero-status-text">No documents loaded &mdash; upload PDFs in the sidebar to begin</span>
-              </div>
-            )}
-
-            {/* Centerpiece: Spacious AI Chat Input / Composer */}
-            <div className="hero-composer-wrapper">
+            {/* Central Chat Composer */}
+            <div className="homepage-composer-wrapper">
               <ComposerForm
                 input={input}
                 setInput={setInput}
@@ -319,119 +260,40 @@ export const CitedAnswerChatInput = ({
                 }
                 isWelcomeScreen={true}
               />
-              <div className="composer-footer-text">
-                <span>Answers grounded in verified PDF context with exact page citations.</span>
-              </div>
             </div>
 
-            {/* Three-Card Suggestion Layout */}
-            <div className="hero-suggestions-section">
-              <div className="suggestions-cards-grid">
-                {/* Card 1: Summarize */}
-                <button
-                  type="button"
-                  className="suggestion-action-card"
-                  onClick={() => handleCardAction('summarize')}
-                >
-                  <div className="card-top-row">
-                    <div className="card-icon-box card-icon-summarize">
-                      <FileText size={18} />
-                    </div>
-                    <span className="card-arrow-indicator" aria-hidden="true">
-                      <ArrowRight size={13} />
-                    </span>
-                  </div>
-                  <div className="card-content">
-                    <h3 className="card-title">Summarize</h3>
-                    <p className="card-desc">
-                      Extract important insights and key takeaways from your documents.
-                    </p>
-                  </div>
-                </button>
-
-                {/* Card 2: Understand */}
-                <button
-                  type="button"
-                  className="suggestion-action-card"
-                  onClick={() => handleCardAction('understand')}
-                >
-                  <div className="card-top-row">
-                    <div className="card-icon-box card-icon-understand">
-                      <GraduationCap size={18} />
-                    </div>
-                    <span className="card-arrow-indicator" aria-hidden="true">
-                      <ArrowRight size={13} />
-                    </span>
-                  </div>
-                  <div className="card-content">
-                    <h3 className="card-title">Understand</h3>
-                    <p className="card-desc">
-                      Break down complex topics into clear explanations.
-                    </p>
-                  </div>
-                </button>
-
-                {/* Card 3: Compare */}
-                <button
-                  type="button"
-                  className="suggestion-action-card"
-                  onClick={() => handleCardAction('compare')}
-                >
-                  <div className="card-top-row">
-                    <div className="card-icon-box card-icon-compare">
-                      <GitCompare size={18} />
-                    </div>
-                    <span className="card-arrow-indicator" aria-hidden="true">
-                      <ArrowRight size={13} />
-                    </span>
-                  </div>
-                  <div className="card-content">
-                    <h3 className="card-title">Compare</h3>
-                    <p className="card-desc">
-                      Discover similarities, differences, and conflicting information.
-                    </p>
-                  </div>
-                </button>
-              </div>
-
-              {/* Contextual Quick Prompts (Real Document Suggestions) */}
-              {hasDocuments && contextualPrompts.length > 0 && (
-                <div className="hero-contextual-prompts">
-                  <span className="contextual-prompts-label">Quick Inquiries</span>
-                  <div className="contextual-prompts-row">
-                    {contextualPrompts.map((p, idx) => (
-                      <button
-                        key={idx}
-                        type="button"
-                        className="contextual-prompt-chip"
-                        onClick={() => handlePromptChip(p)}
-                        title={p}
-                      >
-                        <Sparkles size={11} className="prompt-chip-icon" />
-                        <span>{p}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Onboarding Call to Action when No Documents are Loaded */}
-              {!hasDocuments && (
-                <div className="hero-onboarding-cta-box">
+            {/* Contextual Suggested Questions in 2-Column Grid (Section 9) */}
+            <div className="homepage-suggestions">
+              <div className="suggestions-grid">
+                {suggestedQuestions.map((q, idx) => (
                   <button
+                    key={idx}
                     type="button"
-                    className="btn-primary hero-upload-cta"
-                    onClick={onOpenUpload}
+                    className="suggestion-button"
+                    onClick={() => handleSuggestionClick(q)}
+                    title={q}
+                    aria-label={`Ask: ${q}`}
                   >
-                    <UploadCloud size={15} />
-                    <span>Upload Your First PDF to Begin</span>
+                    <span className="suggestion-text">{q}</span>
+                    <ArrowRight size={13} className="suggestion-icon" aria-hidden="true" />
                   </button>
-                  <span className="onboarding-subtext">
-                    Supports research papers, roadmaps, technical manuals, and multi-page reports.
-                  </span>
-                </div>
-              )}
+                ))}
+              </div>
             </div>
+
+            {/* Empty state nudge if no documents loaded */}
+            {!hasDocuments && (
+              <div className="homepage-empty-nudge">
+                <button
+                  type="button"
+                  className="btn-secondary btn-sm"
+                  onClick={onOpenUpload}
+                >
+                  <Upload size={13} />
+                  <span>Upload PDFs in sidebar to begin</span>
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           <div className="messages-stream">
@@ -467,9 +329,6 @@ export const CitedAnswerChatInput = ({
             placeholder={placeholder}
             isWelcomeScreen={false}
           />
-          <div className="composer-footer-text">
-            <span>Answers grounded in verified PDF context with exact page citations.</span>
-          </div>
         </div>
       )}
     </div>

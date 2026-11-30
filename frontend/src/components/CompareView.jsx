@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { GitCompare, Sparkles, CheckCircle2, Bookmark, AlertCircle, Loader2 } from 'lucide-react';
+import { GitCompare, Sparkles, CheckCircle2, Bookmark, AlertCircle, Loader2, ArrowRight } from 'lucide-react';
 import { marked } from 'marked';
 import { apiService } from '../services/api';
 import { SourceCard } from './SourceCard';
@@ -27,15 +27,15 @@ export const CompareView = ({ documents, onOpenUpload }) => {
 
   if (!canCompare) {
     return (
-      <div className="feature-view-container" style={{ textAlign: 'center', marginTop: '60px' }}>
-        <GitCompare size={48} color="var(--accent-primary)" style={{ margin: '0 auto 12px auto', opacity: 0.8 }} />
-        <h3 style={{ fontFamily: 'var(--font-heading)', fontSize: '1.2rem', marginBottom: '8px' }}>
+      <div className="feature-empty-state">
+        <GitCompare size={40} className="feature-empty-icon" />
+        <h3 className="feature-empty-title">
           At Least 2 Documents Required for Comparison
         </h3>
-        <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem', marginBottom: '16px', maxWidth: '440px', margin: '0 auto 16px auto' }}>
-          Document Comparison analyzes cross-document themes, conflicting statements, and methodology differences across multiple PDFs.
+        <p className="feature-empty-desc">
+          Comparative Analysis analyzes cross-document themes, conflicting statements, and methodology differences across multiple uploaded PDFs.
         </p>
-        <button type="button" className="btn-primary" onClick={onOpenUpload} style={{ margin: '0 auto' }}>
+        <button type="button" className="btn-primary" onClick={onOpenUpload}>
           Upload Additional Documents
         </button>
       </div>
@@ -43,26 +43,26 @@ export const CompareView = ({ documents, onOpenUpload }) => {
   }
 
   return (
-    <div className="feature-view-container">
-      <div className="feature-view-header">
+    <div className="feature-workspace">
+      {/* Workspace Header */}
+      <div className="feature-header">
         <div>
-          <h2>Multi-Document Comparative Analysis</h2>
-          <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-            Compare and contrast findings, methodologies, and points of agreement across {documents.length} documents.
-          </span>
+          <h2 className="feature-title">Multi-Document Comparative Analysis</h2>
+          <p className="feature-subtitle">
+            Compare and contrast findings, methodologies, and points of consensus across {documents.length} documents.
+          </p>
         </div>
       </div>
 
-      <div className="stats-card">
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
-          <div>
-            <span style={{ fontSize: '0.74rem', textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: 600 }}>
-              Documents in Scope
-            </span>
-            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '6px' }}>
+      {/* Control Box */}
+      <div className="feature-card">
+        <div className="compare-header-row">
+          <div className="compare-scope-col">
+            <span className="feature-label">Documents in Scope</span>
+            <div className="compare-docs-pill-row">
               {documents.map((d) => (
-                <span key={d.filename} className="citation-chip" style={{ cursor: 'default' }}>
-                  {d.filename} ({d.pages} pages)
+                <span key={d.filename} className="compare-doc-chip" title={`${d.filename} (${d.pages} pages)`}>
+                  {d.filename}
                 </span>
               ))}
             </div>
@@ -70,18 +70,18 @@ export const CompareView = ({ documents, onOpenUpload }) => {
 
           <button
             type="button"
-            className="btn-primary"
+            className="btn-primary compare-execute-btn"
             onClick={handleCompare}
             disabled={isLoading}
           >
             {isLoading ? (
               <>
-                <Loader2 size={16} className="animate-spin" />
-                <span>Comparing Documents...</span>
+                <Loader2 size={14} className="spinner" />
+                <span>Comparing Documents…</span>
               </>
             ) : (
               <>
-                <Sparkles size={16} />
+                <Sparkles size={14} />
                 <span>Execute Comparison</span>
               </>
             )}
@@ -89,79 +89,43 @@ export const CompareView = ({ documents, onOpenUpload }) => {
         </div>
       </div>
 
+      {/* Error state */}
       {error && (
-        <div style={{ padding: '12px', background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.3)', borderRadius: 'var(--radius-md)', color: 'var(--status-error)', fontSize: '0.85rem' }}>
+        <div className="feature-alert-error">
           {error}
         </div>
       )}
 
+      {/* Result Container */}
       {result && (
-        <>
-          <div className="stats-card">
-            <h3 style={{ fontFamily: 'var(--font-heading)', fontSize: '1.05rem', color: 'var(--text-primary)', marginBottom: '8px' }}>
-              Domain & Scope Comparison
-            </h3>
-            <div 
-              className="markdown-body" 
-              dangerouslySetInnerHTML={{ __html: marked.parse(result.comparison || '') }} 
-            />
+        <div className="feature-result-container">
+          <div className="feature-card">
+            <div className="result-card-header">
+              <span className="badge-pill">CROSS-DOCUMENT ANALYSIS</span>
+            </div>
+
+            <div className="markdown-prose feature-prose">
+              <MarkdownText content={result.comparison} />
+            </div>
+
+            {/* Cited Sources */}
+            {result.sources && result.sources.length > 0 && (
+              <div className="feature-sources-section">
+                <span className="feature-sources-title">
+                  Referenced Sources Across Documents ({result.sources.length})
+                </span>
+                <div className="feature-sources-grid">
+                  {result.sources.map((s, idx) => (
+                    <SourceCard key={idx} source={s} index={idx} />
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '16px' }}>
-            {/* Similarities Card */}
-            <div className="stats-card" style={{ borderTop: '3px solid var(--status-success)' }}>
-              <h4 style={{ fontFamily: 'var(--font-heading)', fontSize: '0.96rem', color: 'var(--status-success)', marginBottom: '10px' }}>
-                Key Similarities & Overlaps
-              </h4>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                {result.similarities && result.similarities.length > 0 ? (
-                  result.similarities.map((item, idx) => (
-                    <div key={idx} style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', fontSize: '0.85rem', lineHeight: 1.5, color: 'var(--text-primary)' }}>
-                      <CheckCircle2 size={14} color="var(--status-success)" style={{ flexShrink: 0, marginTop: '3px' }} />
-                      <MarkdownText text={item} inline={true} />
-                    </div>
-                  ))
-                ) : (
-                  <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>No major direct overlaps detected.</span>
-                )}
-              </div>
-            </div>
-
-            {/* Differences Card */}
-            <div className="stats-card" style={{ borderTop: '3px solid var(--accent-primary)' }}>
-              <h4 style={{ fontFamily: 'var(--font-heading)', fontSize: '0.96rem', color: 'var(--accent-primary)', fontWeight: 700, marginBottom: '10px' }}>
-                Contrasting Methodologies & Differences
-              </h4>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                {result.differences && result.differences.length > 0 ? (
-                  result.differences.map((item, idx) => (
-                    <div key={idx} style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', fontSize: '0.85rem', lineHeight: 1.5, color: 'var(--text-primary)' }}>
-                      <span style={{ color: 'var(--accent-primary)', fontWeight: 700, flexShrink: 0 }}>&bull;</span>
-                      <MarkdownText text={item} inline={true} />
-                    </div>
-                  ))
-                ) : (
-                  <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Independent domain coverage.</span>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {result.sources && result.sources.length > 0 && (
-            <div className="sources-container">
-              <div className="sources-header">
-                <Bookmark size={12} color="var(--accent-primary)" />
-                <span>Supporting Source Citations</span>
-              </div>
-              <div className="citation-chips">
-                {result.sources.map((cit, idx) => (
-                  <SourceCard key={idx} citation={cit} />
-                ))}
-              </div>
-            </div>
-          )}
-        </>
+        </div>
       )}
     </div>
   );
 };
+
+export default CompareView;

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { FileText, Sparkles, CheckCircle2, Bookmark, Loader2 } from 'lucide-react';
+import { FileText, Sparkles, CheckCircle2, Bookmark, Loader2, ArrowRight, Copy, Check } from 'lucide-react';
 import { marked } from 'marked';
 import { apiService } from '../services/api';
 import { SourceCard } from './SourceCard';
@@ -11,6 +11,7 @@ export const SummaryView = ({ documents, hasDocuments, onOpenUpload }) => {
   const [isLoading, setIsLoading] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
+  const [copied, setCopied] = useState(false);
 
   const handleGenerate = async () => {
     setIsLoading(true);
@@ -25,17 +26,24 @@ export const SummaryView = ({ documents, hasDocuments, onOpenUpload }) => {
     }
   };
 
+  const handleCopySummary = () => {
+    if (!result?.summary) return;
+    navigator.clipboard.writeText(result.summary);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
   if (!hasDocuments) {
     return (
-      <div className="feature-view-container" style={{ textAlign: 'center', marginTop: '60px' }}>
-        <FileText size={48} color="var(--accent-primary)" style={{ margin: '0 auto 12px auto', opacity: 0.8 }} />
-        <h3 style={{ fontFamily: 'var(--font-heading)', fontSize: '1.2rem', marginBottom: '8px' }}>
+      <div className="feature-empty-state">
+        <FileText size={40} className="feature-empty-icon" />
+        <h3 className="feature-empty-title">
           No Documents Available for Summarization
         </h3>
-        <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem', marginBottom: '16px' }}>
-          Please upload one or more PDF files in the sidebar to generate executive summaries.
+        <p className="feature-empty-desc">
+          Upload one or more PDF files in the sidebar to generate structured executive summaries.
         </p>
-        <button type="button" className="btn-primary" onClick={onOpenUpload} style={{ margin: '0 auto' }}>
+        <button type="button" className="btn-primary" onClick={onOpenUpload}>
           Upload Documents
         </button>
       </div>
@@ -43,37 +51,26 @@ export const SummaryView = ({ documents, hasDocuments, onOpenUpload }) => {
   }
 
   return (
-    <div className="feature-view-container">
-      <div className="feature-view-header">
+    <div className="feature-workspace">
+      {/* Workspace Header */}
+      <div className="feature-header">
         <div>
-          <h2>Executive Document Summarizer</h2>
-          <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
-            Synthesize key takeaways, core findings, and structured summaries from your PDFs.
-          </span>
+          <h2 className="feature-title">Executive Document Summarizer</h2>
+          <p className="feature-subtitle">
+            Synthesize key takeaways, core findings, and structured analyses backed by your PDFs.
+          </p>
         </div>
       </div>
 
-      {/* Configuration Form */}
-      <div className="stats-card">
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px' }}>
-          <div>
-            <label style={{ display: 'block', fontSize: '0.74rem', textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: 600, marginBottom: '6px' }}>
-              Target Document
-            </label>
+      {/* Control Box */}
+      <div className="feature-card">
+        <div className="feature-controls-grid">
+          <div className="feature-control-group">
+            <label className="feature-label">Target Document</label>
             <select
               value={selectedDoc}
               onChange={(e) => setSelectedDoc(e.target.value)}
-              style={{
-                width: '100%',
-                padding: '8px 12px',
-                background: 'var(--surface-elevated)',
-                border: '1px solid var(--border-subtle)',
-                borderRadius: 'var(--radius-sm)',
-                color: 'var(--text-primary)',
-                fontFamily: 'var(--font-body)',
-                fontSize: '0.85rem',
-                outline: 'none',
-              }}
+              className="feature-select"
             >
               <option value="">All Uploaded Documents (Comprehensive)</option>
               {documents.map((d) => (
@@ -84,99 +81,95 @@ export const SummaryView = ({ documents, hasDocuments, onOpenUpload }) => {
             </select>
           </div>
 
-          <div>
-            <label style={{ display: 'block', fontSize: '0.74rem', textTransform: 'uppercase', color: 'var(--text-muted)', fontWeight: 600, marginBottom: '6px' }}>
-              Summary Format
-            </label>
+          <div className="feature-control-group">
+            <label className="feature-label">Summary Format</label>
             <select
               value={formatType}
               onChange={(e) => setFormatType(e.target.value)}
-              style={{
-                width: '100%',
-                padding: '8px 12px',
-                background: 'var(--surface-elevated)',
-                border: '1px solid var(--border-subtle)',
-                borderRadius: 'var(--radius-sm)',
-                color: 'var(--text-primary)',
-                fontFamily: 'var(--font-body)',
-                fontSize: '0.85rem',
-                outline: 'none',
-              }}
+              className="feature-select"
             >
-              <option value="executive">Executive Briefing (High-Impact)</option>
-              <option value="bullet_points">Bulleted Key Takeaways</option>
-              <option value="detailed">In-Depth Synthesis</option>
+              <option value="executive">Executive Overview (Structured)</option>
+              <option value="bullet">Bullet Points (Actionable)</option>
+              <option value="detailed">In-Depth Comprehensive (Full Findings)</option>
             </select>
           </div>
-        </div>
 
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '10px' }}>
-          <button
-            type="button"
-            className="btn-primary"
-            onClick={handleGenerate}
-            disabled={isLoading}
-          >
-            {isLoading ? (
-              <>
-                <Loader2 size={16} className="animate-spin" />
-                <span>Synthesizing Summary...</span>
-              </>
-            ) : (
-              <>
-                <Sparkles size={16} />
-                <span>Generate Summary</span>
-              </>
-            )}
-          </button>
+          <div className="feature-action-col">
+            <button
+              type="button"
+              className="btn-primary feature-submit-btn"
+              onClick={handleGenerate}
+              disabled={isLoading}
+            >
+              {isLoading ? (
+                <>
+                  <Loader2 size={14} className="spinner" />
+                  <span>Synthesizing…</span>
+                </>
+              ) : (
+                <>
+                  <Sparkles size={14} />
+                  <span>Generate Summary</span>
+                </>
+              )}
+            </button>
+          </div>
         </div>
       </div>
 
+      {/* Error state */}
       {error && (
-        <div style={{ padding: '12px', background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.3)', borderRadius: 'var(--radius-md)', color: 'var(--status-error)', fontSize: '0.85rem' }}>
+        <div className="feature-alert-error">
           {error}
         </div>
       )}
 
-      {/* Render Summary Result */}
+      {/* Result Container */}
       {result && (
-        <div className="message-bubble" style={{ background: 'var(--surface-primary)', border: '1px solid var(--border-subtle)', maxWidth: '100%' }}>
-          <div 
-            className="markdown-body" 
-            dangerouslySetInnerHTML={{ __html: marked.parse(result.summary) }} 
-          />
-
-          {result.key_takeaways && result.key_takeaways.length > 0 && (
-            <div style={{ marginTop: '20px', paddingTop: '16px', borderTop: '1px solid var(--border-subtle)' }}>
-              <h4 style={{ fontFamily: 'var(--font-heading)', fontSize: '0.98rem', marginBottom: '10px', color: 'var(--accent-primary)', fontWeight: 700 }}>
-                Key Takeaways
-              </h4>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                {result.key_takeaways.map((point, idx) => (
-                  <div key={idx} style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', fontSize: '0.86rem', color: 'var(--text-primary)', lineHeight: 1.5 }}>
-                    <CheckCircle2 size={15} color="var(--status-success)" style={{ flexShrink: 0, marginTop: '3px' }} />
-                    <MarkdownText text={point} inline={true} />
-                  </div>
-                ))}
+        <div className="feature-result-container">
+          <div className="feature-card">
+            <div className="result-card-header">
+              <div className="result-badge-row">
+                <span className="badge-pill">
+                  {formatType.toUpperCase()}
+                </span>
+                <span className="result-doc-name">
+                  {result.document_filter ? result.document_filter : 'All Documents'}
+                </span>
               </div>
+              <button
+                type="button"
+                className="btn-secondary btn-sm"
+                onClick={handleCopySummary}
+                title="Copy summary text"
+              >
+                {copied ? <Check size={12} /> : <Copy size={12} />}
+                <span>{copied ? 'Copied' : 'Copy'}</span>
+              </button>
             </div>
-          )}
 
-          {result.sources && result.sources.length > 0 && (
-            <div className="sources-container" style={{ marginTop: '20px' }}>
-              <div className="sources-header">
-                <Bookmark size={12} color="var(--accent-primary)" />
-                <span>Supporting Source Citations</span>
-              </div>
-              <div className="citation-chips">
-                {result.sources.map((cit, idx) => (
-                  <SourceCard key={idx} citation={cit} />
-                ))}
-              </div>
+            <div className="markdown-prose feature-prose">
+              <MarkdownText content={result.summary} />
             </div>
-          )}
+
+            {/* Cited Sources */}
+            {result.sources && result.sources.length > 0 && (
+              <div className="feature-sources-section">
+                <span className="feature-sources-title">
+                  Supporting Document Sources ({result.sources.length})
+                </span>
+                <div className="feature-sources-grid">
+                  {result.sources.map((s, idx) => (
+                    <SourceCard key={idx} source={s} index={idx} />
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       )}
     </div>
   );
 };
+
+export default SummaryView;
