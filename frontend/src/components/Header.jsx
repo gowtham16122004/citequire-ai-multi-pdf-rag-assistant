@@ -85,9 +85,9 @@ export const Header = ({
 
   return (
     <header className="app-header">
-      {/* ── LEFT: sidebar toggle + workspace breadcrumb ── */}
+      {/* ── LEFT: sidebar toggle + brand mark when collapsed ── */}
       <div className="app-header__left">
-        {/* Sidebar toggle: on desktop, visible only when sidebar is collapsed (sidebar has its own collapse button when open); on mobile/tablet, controls the drawer */}
+        {/* Sidebar toggle */}
         {(isSidebarCollapsed || isMobile) && (
           <button
             type="button"
@@ -103,15 +103,10 @@ export const Header = ({
         {/* Brand mark when sidebar is collapsed */}
         {isSidebarCollapsed && (
           <div className="hdr-brand">
-            <CiteQuireIcon size={18} />
+            <CiteQuireIcon size={24} />
             <span className="hdr-brand-name">CiteQuire</span>
-            <span className="hdr-breadcrumb-separator">/</span>
           </div>
         )}
-
-        <div className="hdr-workspace-info">
-          <span className="hdr-workspace-title">Research Workspace</span>
-        </div>
       </div>
 
       {/* ── CENTER: clean mode navigation tabs ── */}
@@ -135,6 +130,7 @@ export const Header = ({
                   aria-hidden="true"
                 />
                 {!isMobile && <span className="hdr-tab-label">{label}</span>}
+                {isActive && <span className="hdr-tab-indicator" aria-hidden="true" />}
               </button>
             );
           })}

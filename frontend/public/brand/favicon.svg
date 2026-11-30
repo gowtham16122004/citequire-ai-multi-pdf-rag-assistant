@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     viewBox="0 0 100 100"
+     fill="none">
+  <path
+    d="M61 21H39Q21 21 21 40V60Q21 79 40 79H61"
+    stroke="#18181B"
+    stroke-width="10"
+    stroke-linecap="round"
+  />
+  <circle
+    cx="65"
+    cy="41"
+    r="19"
+    stroke="#6254D9"
+    stroke-width="8"
+  />
+  <path
+    d="M77 55L91 70"
+    stroke="#6254D9"
+    stroke-width="8"
+    stroke-linecap="round"
+  />
+</svg>

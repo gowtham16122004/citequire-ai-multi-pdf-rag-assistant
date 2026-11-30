@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import { DotLottieReact } from '@lottiefiles/dotlottie-react';
 import { 
   ArrowUp, 
   Sparkles, 
@@ -22,6 +23,144 @@ function cleanDocTitle(filename) {
     .replace(/[-_]+/g, ' ')
     .trim();
 }
+
+// ─── Suggested Question Icon Mapping ───────────────────────────────────────
+const QUESTION_ICONS = {
+  'What are the key concepts in my documents?': Sparkles,
+  'Summarize the main findings.': FileText,
+  'Explain the most important topics.': HelpCircle,
+  'Generate study notes.': GraduationCap,
+  'What conclusions can be drawn?': Layers,
+  'Compare the uploaded documents.': GitCompare,
+};
+
+// ─── Memoized Document Scan Animation Component ─────────────────────────────
+const RENDER_CONFIG = { freezeOnOffscreen: false };
+
+const DocumentScanAnimation = React.memo(function DocumentScanAnimation({ prefersReducedMotion }) {
+  const dotLottieRef = useRef(null);
+
+  const handleDotLottieRef = useCallback(
+    (instance) => {
+      dotLottieRef.current = instance;
+      if (typeof window !== 'undefined') {
+        window.__dotLottieInstance = instance;
+      }
+      if (!instance) return;
+
+      const configureAndPlay = () => {
+        try {
+          if (instance.isFrozen) {
+            if (import.meta.env?.DEV) console.debug('[DotLottie] Unfreezing player on configure');
+            instance.unfreeze();
+          }
+          instance.setSpeed(1);
+          instance.setLoop(true);
+          if (!prefersReducedMotion) {
+            if (import.meta.env?.DEV) console.debug('[DotLottie] Triggering programmatic play()');
+            instance.play();
+          } else {
+            instance.pause();
+          }
+        } catch (err) {
+          if (import.meta.env?.DEV) console.error('[DotLottie] Error during configureAndPlay:', err);
+        }
+      };
+
+      // Listen to player lifecycle events
+      instance.addEventListener('load', () => {
+        if (import.meta.env?.DEV) console.debug('[DotLottie] Event: load');
+        configureAndPlay();
+      });
+
+      instance.addEventListener('ready', () => {
+        if (import.meta.env?.DEV) console.debug('[DotLottie] Event: ready');
+        configureAndPlay();
+      });
+
+      instance.addEventListener('play', () => {
+        if (import.meta.env?.DEV) console.debug('[DotLottie] Event: play (frame:', instance.currentFrame, ')');
+      });
+
+      instance.addEventListener('pause', () => {
+        if (import.meta.env?.DEV) console.debug('[DotLottie] Event: pause');
+      });
+
+      instance.addEventListener('freeze', () => {
+        if (import.meta.env?.DEV) console.debug('[DotLottie] Event: freeze (preventing sleep)');
+        if (!prefersReducedMotion) {
+          try {
+            instance.unfreeze();
+            instance.play();
+          } catch (_) {}
+        }
+      });
+
+      instance.addEventListener('loadError', (e) => {
+        if (import.meta.env?.DEV) console.error('[DotLottie] Event: loadError', e);
+      });
+
+      instance.addEventListener('renderError', (e) => {
+        if (import.meta.env?.DEV) console.error('[DotLottie] Event: renderError', e);
+      });
+
+      // If already loaded when ref attaches
+      if (instance.isLoaded) {
+        configureAndPlay();
+      }
+    },
+    [prefersReducedMotion]
+  );
+
+  // React to prefersReducedMotion changes
+  useEffect(() => {
+    const instance = dotLottieRef.current;
+    if (!instance) return;
+    try {
+      if (prefersReducedMotion) {
+        instance.pause();
+      } else {
+        if (instance.isFrozen) {
+          instance.unfreeze();
+        }
+        instance.setSpeed(1);
+        instance.setLoop(true);
+        instance.play();
+      }
+    } catch (_) {}
+  }, [prefersReducedMotion]);
+
+  // Ensure playback resumes when document becomes visible again
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      const instance = dotLottieRef.current;
+      if (!instance || prefersReducedMotion) return;
+      if (document.visibilityState === 'visible') {
+        try {
+          if (instance.isFrozen) instance.unfreeze();
+          if (!instance.isPlaying) instance.play();
+        } catch (_) {}
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+  }, [prefersReducedMotion]);
+
+  return (
+    <div className="homepage-hero-animation" aria-hidden="true">
+      <div className="homepage-hero-animation__inner">
+        <DotLottieReact
+          src="/animations/document-scan.lottie"
+          loop={!prefersReducedMotion}
+          autoplay={!prefersReducedMotion}
+          speed={1}
+          renderConfig={RENDER_CONFIG}
+          dotLottieRefCallback={handleDotLottieRef}
+        />
+      </div>
+    </div>
+  );
+});
 
 // ─── Reading Sources Indicator (Clean Minimalist State) ─────────────────────
 function ReadingSourcesIndicator() {
@@ -186,6 +325,19 @@ export const CitedAnswerChatInput = ({
   const [input, setInput] = useState('');
   const scrollEndRef = useRef(null);
 
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const handleChange = (e) => setPrefersReducedMotion(e.matches);
+    mediaQuery.addEventListener('change', handleChange);
+    return () => mediaQuery.removeEventListener('change', handleChange);
+  }, []);
+
   const docCount = systemStatus?.total_documents ?? documents.length ?? (hasDocuments ? 1 : 0);
   const totalChunks = systemStatus?.total_chunks ?? 0;
   const indexedFiles = systemStatus?.indexed_files ?? [];
@@ -234,11 +386,14 @@ export const CitedAnswerChatInput = ({
       <div className="messages-container">
         {!hasMessages ? (
           <div className="workspace-homepage">
-            {/* Minimal Welcome Header (Section 7) */}
+            {/* Minimal Welcome Header (Section 7 & 8) */}
             <div className="homepage-hero">
-              <h1 className="homepage-title">What would you like to explore?</h1>
+              <DocumentScanAnimation prefersReducedMotion={prefersReducedMotion} />
+              <h1 className="homepage-title">
+                Beyond the <span className="homepage-title-accent">pages.</span>
+              </h1>
               <p className="homepage-subtitle">
-                Ask questions, discover insights, and explore your documents with source-backed answers.
+                Source-backed answers. Clear citations. Deeper understanding.
               </p>
             </div>
 
@@ -262,22 +417,31 @@ export const CitedAnswerChatInput = ({
               />
             </div>
 
-            {/* Contextual Suggested Questions in 2-Column Grid (Section 9) */}
+            {/* Contextual Suggested Questions in 2-Column Grid (Section 14) */}
             <div className="homepage-suggestions">
+              <div className="suggestions-header">
+                <span className="suggestions-section-label">EXPLORE YOUR KNOWLEDGE</span>
+              </div>
               <div className="suggestions-grid">
-                {suggestedQuestions.map((q, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    className="suggestion-button"
-                    onClick={() => handleSuggestionClick(q)}
-                    title={q}
-                    aria-label={`Ask: ${q}`}
-                  >
-                    <span className="suggestion-text">{q}</span>
-                    <ArrowRight size={13} className="suggestion-icon" aria-hidden="true" />
-                  </button>
-                ))}
+                {suggestedQuestions.map((q, idx) => {
+                  const Icon = QUESTION_ICONS[q] || Sparkles;
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      className="suggestion-button"
+                      onClick={() => handleSuggestionClick(q)}
+                      title={q}
+                      aria-label={`Ask: ${q}`}
+                    >
+                      <span className="suggestion-icon-badge" aria-hidden="true">
+                        <Icon size={14} />
+                      </span>
+                      <span className="suggestion-text">{q}</span>
+                      <ArrowRight size={13} className="suggestion-arrow" aria-hidden="true" />
+                    </button>
+                  );
+                })}
               </div>
             </div>
 

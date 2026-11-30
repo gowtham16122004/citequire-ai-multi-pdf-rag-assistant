@@ -58,11 +58,8 @@ export const Sidebar = ({
         {/* Sidebar Header: Wordmark + Collapse Button */}
         <div className="sidebar-header">
           <div className="brand-wrapper">
-            <CiteQuireIcon size={20} />
-            <div className="brand-info">
-              <span className="brand-name">CiteQuire</span>
-              <span className="brand-badge">AI RAG</span>
-            </div>
+            <CiteQuireIcon size={30} />
+            <span className="brand-name">CiteQuire</span>
           </div>
 
           {/* Desktop collapse button */}
