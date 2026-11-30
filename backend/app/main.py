@@ -1,8 +1,13 @@
+import logging
+import time
 from typing import List, Optional
 from pathlib import Path
 from fastapi import FastAPI, UploadFile, File, HTTPException, Query, status, Path as FPath
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+
+logger = logging.getLogger("citequire")
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 
 from app.config import settings
 from app.models import (
@@ -24,6 +29,7 @@ from app.models import (
 )
 from app.rag_engine import (
     rag_engine,
+    format_sanitized_exception_diag,
     GeminiQuotaExceededError,
     GeminiRateLimitError,
     GeminiDailyQuotaExceededError,
@@ -179,6 +185,7 @@ async def upload_pdfs(files: List[UploadFile] = File(...)):
     except ValueError as val_err:
         raise HTTPException(status_code=400, detail=str(val_err))
     except Exception as err:
+        logger.error(f"[UploadError] Exception during document indexing: {type(err).__name__}: {str(err)}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Internal indexing error: {str(err)}")
 
 @app.post("/api/chat", response_model=ChatResponse, summary="Query the PDF Knowledge Base")
@@ -193,6 +200,7 @@ def chat(request: ChatRequest):
             detail="GROQ_API_KEY is not configured in backend/.env. Please configure your Groq key."
         )
 
+    t_req_start = time.perf_counter()
     try:
         answer, citations = rag_engine.chat(
             question=question,
@@ -215,8 +223,13 @@ def chat(request: ChatRequest):
     except GeminiModelConfigError as model_err:
         raise HTTPException(status_code=400, detail=str(model_err))
     except ValueError as val_err:
+        logger.warning(f"[Chat] ValueError: {val_err}")
         raise HTTPException(status_code=400, detail=str(val_err))
     except Exception as err:
+        duration_ms = (time.perf_counter() - t_req_start) * 1000.0
+        diag_line = format_sanitized_exception_diag(err, stage="api_chat", duration_ms=duration_ms)
+        logger.error(diag_line, exc_info=True)
+        print(diag_line, flush=True)
         raise HTTPException(status_code=500, detail=f"Failed to generate answer: {str(err)}")
 
 @app.post("/api/summarize", response_model=SummarizeResponse, summary="Generate Executive Summary & Key Takeaways")
@@ -235,8 +248,10 @@ def summarize(request: SummarizeRequest):
             sources=sources
         )
     except ValueError as val_err:
+        logger.warning(f"[Summarize] ValueError: {val_err}")
         raise HTTPException(status_code=400, detail=str(val_err))
     except Exception as err:
+        logger.error(f"[SummarizeError] {type(err).__name__}: {str(err)}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Summarization error: {str(err)}")
 
 @app.post("/api/compare", response_model=CompareResponse, summary="Compare Multiple PDF Documents")
@@ -253,8 +268,10 @@ def compare_docs(request: CompareRequest):
             sources=sources
         )
     except ValueError as val_err:
+        logger.warning(f"[Compare] ValueError: {val_err}")
         raise HTTPException(status_code=400, detail=str(val_err))
     except Exception as err:
+        logger.error(f"[CompareError] {type(err).__name__}: {str(err)}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Comparison error: {str(err)}")
 
 @app.post("/api/study-mode", response_model=StudyModeResponse, summary="Generate Revision Notes, Flashcards & Quiz")
@@ -273,8 +290,10 @@ def study_mode(request: StudyModeRequest):
             quiz=quiz
         )
     except ValueError as val_err:
+        logger.warning(f"[StudyMode] ValueError: {val_err}")
         raise HTTPException(status_code=400, detail=str(val_err))
     except Exception as err:
+        logger.error(f"[StudyModeError] {type(err).__name__}: {str(err)}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Study mode error: {str(err)}")
 
 @app.post("/api/feedback", response_model=FeedbackResponse, summary="Submit Answer Rating / Feedback")

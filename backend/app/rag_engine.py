@@ -1,3 +1,4 @@
+import logging
 import io
 import shutil
 import json
@@ -10,6 +11,8 @@ from datetime import datetime, timezone
 from typing import List, Tuple, Dict, Any, Optional
 from pathlib import Path
 from pypdf import PdfReader
+
+logger = logging.getLogger("citequire.rag")
 
 from langchain_core.documents import Document
 from langchain_text_splitters import RecursiveCharacterTextSplitter
@@ -38,6 +41,42 @@ class GeminiAuthError(Exception):
 class GeminiModelConfigError(Exception):
     """Raised when Gemini model configuration is invalid or unsupported."""
     pass
+
+def _sanitize_error_text(text: str, max_len: int = 300) -> str:
+    """Redacts potential API keys/tokens and collapses newlines for safe server logging."""
+    if not text:
+        return ""
+    sanitized = re.sub(
+        r'(gsk_[A-Za-z0-9_-]+|AIza[A-Za-z0-9_-]+|sk-[A-Za-z0-9_-]+|Bearer\s+\S+)',
+        '[REDACTED]',
+        str(text),
+    )
+    sanitized = " ".join(sanitized.splitlines()).strip()
+    return sanitized[:max_len] + "..." if len(sanitized) > max_len else sanitized
+
+
+def format_sanitized_exception_diag(err: Exception, stage: str, duration_ms: float) -> str:
+    """Formats a single-line sanitized diagnostic summary including __cause__ chain."""
+    chain = []
+    curr: Optional[BaseException] = err
+    depth = 0
+    while curr is not None and depth < 5:
+        cls_name = f"{type(curr).__module__}.{type(curr).__name__}"
+        msg = _sanitize_error_text(str(curr), max_len=200)
+        chain.append(f"{cls_name}({msg})")
+        curr = curr.__cause__ or curr.__context__
+        depth += 1
+
+    status_code = getattr(err, "status_code", None)
+    if status_code is None and getattr(err, "response", None) is not None:
+        status_code = getattr(err.response, "status_code", None)
+
+    return (
+        f"[ChatDiag] stage={stage} duration_ms={duration_ms:.1f} "
+        f"model={settings.GROQ_MODEL} status={status_code} "
+        f"chain={' -> '.join(chain)}"
+    )
+
 
 def parse_retry_after(err: Exception) -> Optional[float]:
     """
@@ -245,7 +284,8 @@ class RAGEngine:
             try:
                 with open(self._cache_file, "r", encoding="utf-8") as f:
                     self._chunk_vector_cache = json.load(f)
-            except Exception:
+            except Exception as cache_err:
+                logger.warning(f"[Cache] Failed to load chunk vector cache: {cache_err}")
                 self._chunk_vector_cache = {}
 
     def _save_chunk_cache(self):
@@ -254,8 +294,8 @@ class RAGEngine:
             settings.STORAGE_DIR.mkdir(parents=True, exist_ok=True)
             with open(self._cache_file, "w", encoding="utf-8") as f:
                 json.dump(self._chunk_vector_cache, f)
-        except Exception:
-            pass
+        except Exception as save_err:
+            logger.warning(f"[Cache] Failed to persist chunk vector cache: {save_err}")
 
     def _get_embeddings(self):
         """Initializes Google Gemini Embeddings."""
@@ -311,24 +351,37 @@ class RAGEngine:
                                     "content_hash": doc.get("content_hash", ""),
                                     "raw_docs": []
                                 }
-                except Exception:
+                    logger.info(f"[FAISS] Loaded existing index with {len(self._document_store)} document(s) from {settings.FAISS_INDEX_DIR}")
+                except Exception as load_err:
+                    logger.warning(f"[FAISS] Failed to load local index from {settings.FAISS_INDEX_DIR}: {load_err}")
                     self._vector_store = None
+            else:
+                if not index_file.exists():
+                    logger.info(f"[FAISS] No index file found at {index_file}")
+                elif not settings.has_google_key:
+                    logger.warning("[FAISS] Cannot load index: GOOGLE_API_KEY not configured")
 
     def _save_index(self):
         """Persists current FAISS vector index and document metadata to disk."""
         if self._vector_store is None:
             return
-        settings.FAISS_INDEX_DIR.mkdir(parents=True, exist_ok=True)
-        self._vector_store.save_local(str(settings.FAISS_INDEX_DIR))
-        meta_file = settings.FAISS_INDEX_DIR / "doc_metadata.json"
-        doc_list = self.get_document_list()
-        with open(meta_file, "w", encoding="utf-8") as f:
-            meta_dicts = []
-            for d in doc_list:
-                doc_dict = d.model_dump() if hasattr(d, "model_dump") else d.dict()
-                doc_dict["content_hash"] = self._document_store.get(d.filename, {}).get("content_hash", "")
-                meta_dicts.append(doc_dict)
-            json.dump(meta_dicts, f, indent=2)
+        try:
+            settings.FAISS_INDEX_DIR.mkdir(parents=True, exist_ok=True)
+            self._vector_store.save_local(str(settings.FAISS_INDEX_DIR))
+            meta_file = settings.FAISS_INDEX_DIR / "doc_metadata.json"
+            doc_list = self.get_document_list()
+            with open(meta_file, "w", encoding="utf-8") as f:
+                meta_dicts = []
+                for d in doc_list:
+                    doc_dict = d.model_dump() if hasattr(d, "model_dump") else d.dict()
+                    doc_dict["content_hash"] = self._document_store.get(d.filename, {}).get("content_hash", "")
+                    meta_dicts.append(doc_dict)
+                json.dump(meta_dicts, f, indent=2)
+            logger.info(f"[FAISS] Index saved to {settings.FAISS_INDEX_DIR}")
+        except OSError as e:
+            logger.warning(f"[FAISS] Could not persist index to disk (read-only filesystem?): {e}")
+        except Exception as e:
+            logger.warning(f"[FAISS] Unexpected error saving index: {type(e).__name__}: {e}")
 
     def extract_documents_from_pdfs(self, pdf_files: List[Tuple[str, bytes]]) -> Dict[str, List[Document]]:
         """
@@ -643,8 +696,19 @@ class RAGEngine:
         Performs similarity retrieval on FAISS and generates an answer using Groq
         with conversational memory and citation metadata.
         """
+        t_chat_start = time.perf_counter()
+        stage = "index_load"
+
+        # If vector store is not in memory (e.g. serverless instance cold start), attempt to load from disk
         if self._vector_store is None:
-            raise ValueError("No PDFs have been indexed yet. Please upload and process PDFs first.")
+            self._try_load_existing_index()
+
+        if self._vector_store is None:
+            raise ValueError(
+                "No PDFs are currently indexed in this environment. Please upload and process your PDF documents."
+            )
+
+        stage = "retrieval"
 
         query_lower = question.lower()
         is_asking_refs = any(kw in query_lower for kw in ["reference", "citation", "bibliography", "works cited", "who wrote", "author"])
@@ -797,9 +861,18 @@ Answer:"""
             chat_history=chat_history_str
         )
 
-        llm = self._get_llm(temperature=0.2)
-        response = llm.invoke(formatted_prompt)
-        answer_text = response.content if hasattr(response, "content") else str(response)
+        stage = "groq_init"
+        try:
+            llm = self._get_llm(temperature=0.2)
+            stage = "groq_invoke"
+            response = llm.invoke(formatted_prompt)
+            answer_text = response.content if hasattr(response, "content") else str(response)
+        except Exception as llm_err:
+            duration_ms = (time.perf_counter() - t_chat_start) * 1000.0
+            diag_line = format_sanitized_exception_diag(llm_err, stage=stage, duration_ms=duration_ms)
+            logger.error(diag_line)
+            print(diag_line, flush=True)
+            raise
 
         # If the answer is a pure refusal, suppress citations so the user is not confused
         trimmed_answer = answer_text.strip()
@@ -828,6 +901,9 @@ Answer:"""
         """
         Synthesizes an executive summary and key takeaways for a document or entire collection.
         """
+        if self._vector_store is None:
+            self._try_load_existing_index()
+
         if self._vector_store is None:
             raise ValueError("No PDFs have been indexed yet. Please upload PDFs first.")
 
@@ -908,6 +984,9 @@ Summary:"""
         """
         Compares multiple PDFs highlighting common themes, distinct aspects, and differences.
         """
+        if self._vector_store is None:
+            self._try_load_existing_index()
+
         if self._vector_store is None or len(self._document_store) < 2:
             raise ValueError("At least two documents are required to perform a comparison.")
 
@@ -987,6 +1066,9 @@ Comparison:"""
         """
         Generates study notes, active recall flashcards, and multiple-choice practice quiz questions.
         """
+        if self._vector_store is None:
+            self._try_load_existing_index()
+
         if self._vector_store is None:
             raise ValueError("No PDFs have been indexed yet.")
 
@@ -1101,8 +1183,10 @@ Output JSON only:"""
             if settings.FAISS_INDEX_DIR.exists():
                 try:
                     shutil.rmtree(settings.FAISS_INDEX_DIR)
-                except Exception:
-                    pass
+                except OSError as e:
+                    logger.warning(f"[FAISS] Could not delete index directory (read-only filesystem?): {e}")
+                except Exception as e:
+                    logger.warning(f"[FAISS] Error clearing index directory: {e}")
 
     @property
     def status(self) -> Dict[str, Any]:
