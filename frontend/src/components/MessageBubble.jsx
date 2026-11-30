@@ -1,12 +1,19 @@
 import React, { useState, useRef, useCallback } from 'react';
-import { User, Copy, Check, ThumbsUp, ThumbsDown, ChevronDown, ChevronUp, FileText, BookOpen, X, Quote } from 'lucide-react';
+import { User, Copy, Check, ThumbsUp, ThumbsDown, FileText, BookOpen, X, Quote, ArrowUpRight, Sparkle } from 'lucide-react';
 import { marked } from 'marked';
 import { CiteQuireIcon } from './CiteQuireIcon';
+import { SourcesCarousel } from './SourcesCarousel';
 
 marked.setOptions({
   gfm: true,
   breaks: true,
 });
+
+// ─── Clean Document Name Helper ─────────────────────────────────────────────
+function cleanDocName(filename) {
+  if (!filename) return 'Document';
+  return filename.replace(/\.pdf$/i, '').replace(/[-_]+/g, ' ').trim();
+}
 
 // ─── Inline Citation Chip ──────────────────────────────────────────────────
 function CitationChip({ index, citation, activeCitation, onHover, onLeave, onClick }) {
@@ -28,31 +35,6 @@ function CitationChip({ index, citation, activeCitation, onHover, onLeave, onCli
   );
 }
 
-// ─── Source Row in Sources Drawer / Popover ────────────────────────────────
-function SourceRow({ citation, index, activeCitation, onHover, onLeave, onOpen }) {
-  const isActive = activeCitation === index;
-  const filename = citation.source || 'Unknown document';
-  const shortname = filename.length > 36 ? filename.slice(0, 33) + '…' : filename;
-
-  return (
-    <button
-      type="button"
-      className={`source-row ${isActive ? 'source-row--active' : ''}`}
-      onMouseEnter={() => onHover(index)}
-      onMouseLeave={onLeave}
-      onFocus={() => onHover(index)}
-      onBlur={onLeave}
-      onClick={() => onOpen(index)}
-      title={`View excerpt from ${filename} on page ${citation.page}`}
-      aria-label={`Source ${index}: ${filename}, page ${citation.page}`}
-    >
-      <span className="source-row__num">[{index}]</span>
-      <FileText size={13} className="source-row__icon" />
-      <span className="source-row__name">{shortname}</span>
-      <span className="source-row__page">Page {citation.page}</span>
-    </button>
-  );
-}
 
 // ─── Collapsible Source Excerpt Panel / Modal ──────────────────────────────
 function ExcerptModal({ citation, index, onClose }) {
@@ -111,7 +93,6 @@ function ExcerptModal({ citation, index, onClose }) {
 // ─── Main MessageBubble Component ──────────────────────────────────────────
 export const MessageBubble = ({ message, index, onFeedback }) => {
   const [copied, setCopied] = useState(false);
-  const [sourcesExpanded, setSourcesExpanded] = useState(false);
   const [activeCitation, setActiveCitation] = useState(null);
   const [openExcerptIndex, setOpenExcerptIndex] = useState(null);
   const isUser = message.role === 'user';
@@ -134,127 +115,88 @@ export const MessageBubble = ({ message, index, onFeedback }) => {
   return (
     <>
       <div
-        className={`message-row ${isUser ? 'user' : 'assistant'}`}
+        className={`message-row ${isUser ? 'message-row--user' : 'message-row--assistant'}`}
         style={{ '--msg-index': index }}
       >
-        <div className={`avatar ${isUser ? 'user-avatar' : 'bot-avatar'}`}>
-          {isUser ? <User size={13} /> : <CiteQuireIcon size={15} />}
-        </div>
-
-        <div className="message-content-wrapper">
-          {isUser ? (
-            <div className="user-message-bubble">{message.content}</div>
-          ) : (
-            <div className="assistant-message-body">
-              {/* Markdown answer prose */}
-              <div
-                className="markdown-prose"
-                dangerouslySetInnerHTML={{ __html: renderedHtml }}
-              />
-
-              {/* Source citations panel - Perplexity-style compact references */}
-              {hasSources && (
-                <div className="cited-sources-section">
-                  <button
-                    type="button"
-                    className="cited-sources-toggle"
-                    onClick={() => setSourcesExpanded((v) => !v)}
-                    aria-expanded={sourcesExpanded}
-                    aria-controls={`sources-panel-${index}`}
-                  >
-                    <span className="cited-sources-toggle__label">
-                      <FileText size={12} className="cited-sources-toggle__icon" />
-                      <span>{sources.length} source{sources.length !== 1 ? 's' : ''} cited</span>
-                    </span>
-
-                    {!sourcesExpanded && (
-                      <span className="cited-sources-preview" aria-hidden="true">
-                        {sources.slice(0, 3).map((cit, i) => (
-                          <span key={i} className="source-preview-pill">
-                            [{i + 1}] p.{cit.page}
-                          </span>
-                        ))}
-                        {sources.length > 3 && (
-                          <span className="source-preview-pill source-preview-pill--more">
-                            +{sources.length - 3}
-                          </span>
-                        )}
-                      </span>
-                    )}
-
-                    <span className="cited-sources-toggle__chevron">
-                      {sourcesExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-                    </span>
-                  </button>
-
-                  {/* Expanded Sources List */}
-                  {sourcesExpanded && (
-                    <div
-                      id={`sources-panel-${index}`}
-                      className="cited-sources-panel"
-                    >
-                      {sources.map((cit, i) => (
-                        <SourceRow
-                          key={`${cit.source}-${cit.page}-${i}`}
-                          citation={cit}
-                          index={i + 1}
-                          activeCitation={activeCitation}
-                          onHover={handleChipHover}
-                          onLeave={handleHoverLeave}
-                          onOpen={handleOpenExcerpt}
-                        />
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Message action bar: feedback + copy */}
-              <div className="msg-actions-bar">
-                <div className="feedback-cluster">
-                  <button
-                    type="button"
-                    className={`feedback-pill ${message.feedback === 'helpful' ? 'active-helpful' : ''}`}
-                    onClick={() => onFeedback && onFeedback(index, 'helpful')}
-                    title="Mark as helpful"
-                    aria-label="Mark answer as helpful"
-                  >
-                    <ThumbsUp size={12} />
-                  </button>
-                  <button
-                    type="button"
-                    className={`feedback-pill ${message.feedback === 'unhelpful' ? 'active-unhelpful' : ''}`}
-                    onClick={() => onFeedback && onFeedback(index, 'unhelpful')}
-                    title="Report issue"
-                    aria-label="Report issue with answer"
-                  >
-                    <ThumbsDown size={12} />
-                  </button>
-                </div>
-
-                <button
-                  type="button"
-                  className="btn-copy"
-                  onClick={handleCopy}
-                  title="Copy answer"
-                  aria-label="Copy answer to clipboard"
-                >
-                  {copied ? (
-                    <>
-                      <Check size={12} className="check-icon" />
-                      <span>Copied</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy size={12} />
-                      <span>Copy</span>
-                    </>
-                  )}
-                </button>
+        {isUser ? (
+          <div className="user-message-bubble">
+            {message.content}
+          </div>
+        ) : (
+          <div className="assistant-message-body">
+            {/* Assistant Brand Header with Approved Monogram & Sparkle */}
+            <div className="assistant-header">
+              <div className="assistant-avatar" aria-hidden="true">
+                <Sparkle size={15} fill="currentColor" />
+              </div>
+              <div className="assistant-identity">
+                <span className="assistant-name">CiteQuire</span>
+                <span className="assistant-subtitle">Document-based response</span>
               </div>
             </div>
-          )}
-        </div>
+
+            {/* Markdown answer prose */}
+            <div
+              className="markdown-prose"
+              dangerouslySetInnerHTML={{ __html: renderedHtml }}
+            />
+
+            {/* Modern Interactive Sources Section (User-Controlled Carousel / Adaptive Grid) */}
+            {hasSources && (
+              <SourcesCarousel
+                sources={sources}
+                activeCitation={activeCitation}
+                onHoverCitation={handleChipHover}
+                onLeaveCitation={handleHoverLeave}
+                onSelectCitation={handleOpenExcerpt}
+              />
+            )}
+
+            {/* Message action bar: feedback + copy */}
+            <div className="msg-actions-bar">
+              <div className="feedback-cluster">
+                <button
+                  type="button"
+                  className={`feedback-pill ${message.feedback === 'helpful' ? 'active-helpful' : ''}`}
+                  onClick={() => onFeedback && onFeedback(index, 'helpful')}
+                  title="Mark as helpful"
+                  aria-label="Mark answer as helpful"
+                >
+                  <ThumbsUp size={12} />
+                </button>
+                <button
+                  type="button"
+                  className={`feedback-pill ${message.feedback === 'unhelpful' ? 'active-unhelpful' : ''}`}
+                  onClick={() => onFeedback && onFeedback(index, 'unhelpful')}
+                  title="Report issue"
+                  aria-label="Report issue with answer"
+                >
+                  <ThumbsDown size={12} />
+                </button>
+              </div>
+
+              <button
+                type="button"
+                className="btn-copy"
+                onClick={handleCopy}
+                title="Copy answer"
+                aria-label="Copy answer to clipboard"
+              >
+                {copied ? (
+                  <>
+                    <Check size={12} className="check-icon" />
+                    <span>Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy size={12} />
+                    <span>Copy</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Excerpt modal popover */}

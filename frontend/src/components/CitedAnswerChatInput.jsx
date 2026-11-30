@@ -10,10 +10,13 @@ import {
   Paperclip, 
   ArrowRight,
   Layers,
-  HelpCircle
+  HelpCircle,
+  ArrowDown
 } from 'lucide-react';
 import { CiteQuireIcon } from './CiteQuireIcon';
 import { MessageBubble } from './MessageBubble';
+import { WorkspaceBackground } from './WorkspaceBackground';
+import { EncryptedText } from './EncryptedText';
 
 // ─── Clean Document Title Helper ───────────────────────────────────────────
 function cleanDocTitle(filename) {
@@ -374,23 +377,98 @@ export const CitedAnswerChatInput = ({
     onSendMessage(suggestion);
   }, [hasDocuments, isLoading, onSendMessage, onOpenUpload]);
 
-  useEffect(() => {
-    scrollEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, isLoading]);
+  const [showScrollBottom, setShowScrollBottom] = useState(false);
+  const messagesContainerRef = useRef(null);
+  // Track whether we were previously in the active-chat state to detect New Chat transitions
+  const wasInChatRef = useRef(false);
+  // Welcome screen entry key — incremented each time we return to homepage so
+  // EncryptedText gets a fresh key and replays the animation.
+  const [welcomeKey, setWelcomeKey] = useState(0);
 
   const hasMessages = messages.length > 0;
 
+  const handleScroll = useCallback(() => {
+    const el = messagesContainerRef.current;
+    if (!el) return;
+    const distanceToBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    setShowScrollBottom(distanceToBottom > 80);
+  }, []);
+
+  const scrollToBottom = useCallback(() => {
+    const el = messagesContainerRef.current;
+    if (!el) return;
+    el.scrollTo({
+      top: el.scrollHeight,
+      behavior: prefersReducedMotion ? 'auto' : 'smooth'
+    });
+  }, [prefersReducedMotion]);
+
+  // Active-chat scroll-to-bottom: only fires when there ARE messages.
+  useEffect(() => {
+    const el = messagesContainerRef.current;
+    if (!el || !hasMessages) return;
+    const timer = setTimeout(() => {
+      const distanceToBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+      if (distanceToBottom < 350 || isLoading) {
+        el.scrollTo({
+          top: el.scrollHeight,
+          behavior: prefersReducedMotion ? 'auto' : 'smooth'
+        });
+      }
+    }, 120);
+    return () => clearTimeout(timer);
+  }, [messages, isLoading, prefersReducedMotion, hasMessages]);
+
+  // Welcome screen scroll reset:
+  // Fires when transitioning INTO the homepage (hasMessages goes false).
+  // Also fires on initial mount when messages is already empty.
+  useEffect(() => {
+    const el = messagesContainerRef.current;
+    if (!el) return;
+
+    if (!hasMessages) {
+      // If we're returning from active chat → homepage, bump the welcome key
+      // so the EncryptedText component gets a fresh mount and replays.
+      if (wasInChatRef.current) {
+        setWelcomeKey((k) => k + 1);
+      }
+      wasInChatRef.current = false;
+
+      // Instant reset — no animation so the page starts at the top immediately.
+      el.scrollTop = 0;
+      setShowScrollBottom(false);
+    } else {
+      wasInChatRef.current = true;
+    }
+  }, [hasMessages]);
+
   return (
-    <div className="cited-chat-interface">
+    <div className={`cited-chat-interface ${hasMessages ? 'cited-chat-interface--active' : ''}`}>
+      {/* Decorative Aceternity-inspired Grid & Spotlight Background (Homepage Only) */}
+      {!hasMessages && <WorkspaceBackground />}
+
       {/* Scrollable conversation area */}
-      <div className="messages-container">
+      <div
+        ref={messagesContainerRef}
+        onScroll={hasMessages ? handleScroll : undefined}
+        className={`messages-container ${hasMessages ? 'messages-container--active' : ''}`}
+      >
         {!hasMessages ? (
           <div className="workspace-homepage">
             {/* Minimal Welcome Header (Section 7 & 8) */}
             <div className="homepage-hero">
               <DocumentScanAnimation prefersReducedMotion={prefersReducedMotion} />
               <h1 className="homepage-title">
-                Beyond the <span className="homepage-title-accent">pages.</span>
+                Beyond the{' '}
+                <EncryptedText
+                  key={welcomeKey}
+                  text="pages."
+                  className="homepage-title-accent"
+                  revealDelayMs={210}
+                  flipDelayMs={60}
+                  initialDelayMs={250}
+                  prefersReducedMotion={prefersReducedMotion}
+                />
               </h1>
               <p className="homepage-subtitle">
                 Source-backed answers. Clear citations. Deeper understanding.
@@ -478,9 +556,22 @@ export const CitedAnswerChatInput = ({
         <div ref={scrollEndRef} />
       </div>
 
-      {/* Floating Bottom Composer (Visible during active conversation) */}
+      {/* Floating Scroll to Bottom Button */}
+      {hasMessages && showScrollBottom && (
+        <button
+          type="button"
+          className="chat-scroll-bottom-btn"
+          onClick={scrollToBottom}
+          aria-label="Scroll to latest messages"
+          title="Scroll to latest messages"
+        >
+          <ArrowDown size={18} strokeWidth={2.4} />
+        </button>
+      )}
+
+      {/* Bottom Composer (Visible during active conversation) */}
       {hasMessages && (
-        <div className="chat-composer-container">
+        <div className="chat-composer-container chat-composer-container--bottom">
           <ComposerForm
             input={input}
             setInput={setInput}
@@ -490,7 +581,7 @@ export const CitedAnswerChatInput = ({
             hasDocuments={hasDocuments}
             docCount={docCount}
             onOpenUpload={onOpenUpload}
-            placeholder={placeholder}
+            placeholder="Ask a follow-up question…"
             isWelcomeScreen={false}
           />
         </div>
